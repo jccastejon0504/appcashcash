@@ -207,6 +207,31 @@
     }
     @media (min-width: 480px) { .galeria-grid { grid-template-columns: repeat(3, 1fr); } }
     @media (min-width: 720px) { .galeria-grid { grid-template-columns: repeat(3, 1fr); } }
+    .galeria-grid.menu-catalogo { grid-template-columns: minmax(0, 1fr); }
+    .menu-portada {
+      position: relative; display: flex; align-items: flex-end; overflow: hidden;
+      width: 100%; min-height: 112px; padding: 0; border: 0; border-radius: 14px;
+      background: #3e3530; color: #fff; text-align: left; font: inherit; cursor: pointer;
+    }
+    .menu-portada img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .menu-portada span {
+      position: relative; width: 100%; padding: 12px; background: #000a; font-weight: 800;
+    }
+    .menu-categoria-volver {
+      justify-self: start; min-height: 44px; padding: 4px 8px; border: 0; background: transparent;
+      color: var(--text); font: inherit; font-weight: 700; cursor: pointer; text-align: left;
+    }
+    .menu-catalogo .prod-card {
+      display: grid; grid-template-columns: clamp(88px, 28%, 132px) minmax(0, 1fr);
+      width: 100%; min-height: 100px; padding: 0; text-align: left; font: inherit;
+    }
+    .menu-catalogo .prod-img-wrap { aspect-ratio: auto; min-height: 100%; }
+    .menu-catalogo .prod-img { position: absolute; inset: 0; }
+    .menu-catalogo .prod-info { align-self: center; min-width: 0; }
+    .menu-producto-descripcion {
+      color: var(--muted); font-size: 12px; overflow-wrap: anywhere; margin-bottom: 5px;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
 
     .prod-card {
       background: var(--card);
@@ -1387,7 +1412,7 @@
     _socioData = s;
     document.getElementById('btn-info').style.display = 'flex';
     document.getElementById('btn-share').style.display = 'flex';
-    if (s.tipo === 'pro' && _categoriasPro.length > 0) {
+    if (s.tipo === 'pro' && s.catalogo_vista_menu !== true && _categoriasPro.length > 0) {
       document.getElementById('btn-cat-filtro').style.display = 'flex';
     }
 
@@ -1477,30 +1502,86 @@
     return pos === 'arriba' ? [...con, ...sin] : [...sin, ...con];
   }
 
+  function gruposMenu() {
+    if (_socioData?.tipo !== 'pro') return [];
+    const grupos = new Map(_categoriasPro.map(cat => [cat.id, { ...cat, productos: [] }]));
+    const otros = { id: 'otros', nombre: 'Otros', productos: [] };
+    for (const item of _galeriaDisponible) {
+      (grupos.get(item.categoria_id) ?? otros).productos.push(item);
+    }
+    const visibles = Array.from(grupos.values()).filter(grupo => grupo.productos.length > 0);
+    if (visibles.length && otros.productos.length) visibles.push(otros);
+    return visibles;
+  }
+
   function renderGaleriaGrid() {
     const grid = document.getElementById('galeria-grid');
     grid.innerHTML = '';
-    const filtrados = _catFiltro
-      ? _galeriaDisponible.filter(item => item.categoria_id === _catFiltro)
-      : _galeriaDisponible;
+    const vistaMenu = _socioData?.catalogo_vista_menu === true;
+    grid.classList.toggle('menu-catalogo', vistaMenu);
+    const grupos = vistaMenu ? gruposMenu() : [];
+    const grupo = grupos.find(cat => cat.id === _catFiltro);
+    if (grupos.length && !grupo) {
+      for (const categoria of grupos) {
+        const portada = document.createElement('button');
+        portada.type = 'button';
+        portada.className = 'menu-portada';
+        portada.dataset.categoria = categoria.id;
+        const foto = categoria.productos.find(item => item.imagen)?.imagen;
+        if (foto) {
+          const imagen = document.createElement('img');
+          imagen.src = foto;
+          imagen.alt = '';
+          imagen.loading = 'lazy';
+          portada.appendChild(imagen);
+        }
+        const nombre = document.createElement('span');
+        nombre.textContent = categoria.nombre;
+        portada.appendChild(nombre);
+        portada.onclick = () => {
+          _catFiltro = categoria.id;
+          renderGaleriaGrid();
+          grid.querySelector('.menu-categoria-volver')?.focus();
+        };
+        grid.appendChild(portada);
+      }
+      return;
+    }
+    if (grupo) {
+      const volver = document.createElement('button');
+      volver.type = 'button';
+      volver.className = 'menu-categoria-volver';
+      volver.textContent = `‹ Categorías · ${grupo.nombre}`;
+      volver.onclick = () => {
+        _catFiltro = null;
+        renderGaleriaGrid();
+        Array.from(grid.querySelectorAll('.menu-portada')).find(portada => portada.dataset.categoria === grupo.id)?.focus();
+      };
+      grid.appendChild(volver);
+    }
+    const filtrados = vistaMenu
+      ? grupo?.productos ?? _galeriaDisponible
+      : _catFiltro ? _galeriaDisponible.filter(item => item.categoria_id === _catFiltro) : _galeriaDisponible;
     const items = ordenarPorOfertas(filtrados);
     items.forEach(item => {
       const imgs = [item.imagen, item.imagen2, item.imagen3].filter(Boolean);
       const etiquetasGrid = etiquetasOferta(item);
-      const div = document.createElement('div');
+      const div = document.createElement(vistaMenu ? 'button' : 'div');
+      if (vistaMenu) div.type = 'button';
       div.className = 'prod-card';
       div.dataset.id = item.id;
       div.onclick = () => abrirProducto(item);
       div.innerHTML = `
         <div class="prod-img-wrap">
           ${item.imagen
-            ? `<img class="prod-img" src="${item.imagen}" alt="${item.titulo ?? ''}" loading="lazy" />`
+            ? `<img class="prod-img" src="${escHtml(item.imagen)}" alt="${escHtml(item.titulo ?? '')}" loading="lazy" />`
             : `<div class="prod-placeholder">📦</div>`}
           ${etiquetasGrid.length ? `<div class="prod-oferta-col">${etiquetasGrid.map(t => `<div class="prod-oferta-overlay">🏷️ ${t}</div>`).join('')}</div>` : ''}
           ${imgs.length > 1 ? `<div class="prod-badge-imgs">+${imgs.length} fotos</div>` : ''}
         </div>
         <div class="prod-info">
-          ${item.titulo ? `<div class="prod-nombre">${item.titulo}</div>` : ''}
+          ${item.titulo || vistaMenu ? `<div class="prod-nombre">${escHtml(item.titulo || 'Producto')}</div>` : ''}
+          ${vistaMenu && item.descripcion ? `<div class="menu-producto-descripcion">${escHtml(item.descripcion)}</div>` : ''}
           ${precioBloqueHtml(item)}
         </div>`;
       grid.appendChild(div);
