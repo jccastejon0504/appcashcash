@@ -146,6 +146,35 @@
 
     .content { padding: 28px; flex: 1; }
 
+    .menu-movil, .cerrar-menu, .fondo-menu { display: none; }
+
+    @media (max-width: 800px) {
+      .main { margin-left: 0; min-width: 0; }
+      .content { padding: 14px; min-width: 0; }
+      .topbar { flex-wrap: wrap; gap: 8px; padding: 8px 14px; }
+      .topbar-encabezado { display: flex; flex: 1 1 100%; align-items: center; gap: 10px; min-width: 0; }
+      #topbar-right { flex-wrap: wrap; max-width: 100%; }
+      #admin-email { overflow-wrap: anywhere; min-width: 0; }
+      .menu-movil, .cerrar-menu {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-height: 44px; min-width: 44px; flex: none; padding: 0 10px;
+        border: 1px solid var(--border); border-radius: 8px;
+        background: var(--card); color: var(--text); font: inherit; font-weight: 700;
+        cursor: pointer;
+      }
+      .sidebar { width: min(280px, 86vw); transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility .2s; }
+      .menu-abierto .sidebar { transform: translateX(0); visibility: visible; }
+      .sidebar-logo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .sidebar-nav { overscroll-behavior: contain; }
+      .fondo-menu { position: fixed; inset: 0; z-index: 99; background: #0006; }
+      .menu-abierto .fondo-menu { display: block; }
+      .menu-abierto { overflow: hidden; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sidebar { transition: none; }
+    }
+
     /* ── Secciones ────────────────────────────────────────── */
     .section { display: none; }
     .section.active { display: block; }
@@ -421,10 +450,14 @@
 <!-- ════════════════════════════════════════════════════════
      SIDEBAR
 ════════════════════════════════════════════════════════ -->
-<aside class="sidebar">
+<div class="fondo-menu" id="fondo-menu" aria-hidden="true"></div>
+<aside class="sidebar" id="menu-admin" aria-label="Menú de administración">
   <div class="sidebar-logo">
-    <h1>CashCash</h1>
-    <span>Panel de administración</span>
+    <div>
+      <h1>CashCash</h1>
+      <span>Panel de administración</span>
+    </div>
+    <button type="button" class="cerrar-menu" id="cerrar-menu" aria-label="Cerrar menú">×</button>
   </div>
 
   <nav class="sidebar-nav">
@@ -516,9 +549,12 @@
 
   <!-- Topbar -->
   <div class="topbar">
-    <div>
-      <div class="topbar-title" id="topbar-title">Dashboard</div>
-      <div class="topbar-sub"  id="topbar-sub">Resumen general</div>
+    <div class="topbar-encabezado">
+      <button type="button" class="menu-movil" id="abrir-menu" aria-controls="menu-admin" aria-expanded="false">☰ Menú</button>
+      <div>
+        <div class="topbar-title" id="topbar-title">Dashboard</div>
+        <div class="topbar-sub"  id="topbar-sub">Resumen general</div>
+      </div>
     </div>
     <div style="display:flex;align-items:center;gap:12px;margin-left:auto" id="topbar-right">
       <button type="button" class="notif-bell" id="notif-bell" title="Solicitudes pendientes" onclick="navTo('solicitudes')">
@@ -2758,7 +2794,36 @@ Para consultas o solicitudes relacionadas con tus datos personales, contáctanos
 
   // ── Navegación ────────────────────────────────────────────────────────────
 
+  const menuMovil = matchMedia('(max-width: 800px)');
+  const botonAbrirMenu = document.getElementById('abrir-menu');
+  const botonCerrarMenu = document.getElementById('cerrar-menu');
+  const menuAdmin = document.getElementById('menu-admin');
+  const contenidoAdmin = document.querySelector('.main');
+
+  function mostrarMenuMovil(abierto, moverFoco = false) {
+    const mostrar = menuMovil.matches && abierto;
+    document.body.classList.toggle('menu-abierto', mostrar);
+    botonAbrirMenu.setAttribute('aria-expanded', String(mostrar));
+    menuAdmin.inert = menuMovil.matches && !mostrar;
+    contenidoAdmin.inert = mostrar;
+    if (moverFoco && menuMovil.matches) {
+      (mostrar ? botonCerrarMenu : botonAbrirMenu).focus();
+    }
+  }
+
+  botonAbrirMenu.addEventListener('click', () => mostrarMenuMovil(true, true));
+  botonCerrarMenu.addEventListener('click', () => mostrarMenuMovil(false, true));
+  document.getElementById('fondo-menu').addEventListener('click', () => mostrarMenuMovil(false, true));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && document.body.classList.contains('menu-abierto')) {
+      mostrarMenuMovil(false, true);
+    }
+  });
+  menuMovil.addEventListener('change', () => mostrarMenuMovil(false));
+  mostrarMenuMovil(false);
+
   function navTo(id) {
+    if (document.body.classList.contains('menu-abierto')) mostrarMenuMovil(false, true);
     document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.section === id));
     document.querySelectorAll('.section').forEach(el => el.classList.toggle('active', el.id === `section-${id}`));
     const s = SECCIONES[id];
@@ -2789,7 +2854,15 @@ Para consultas o solicitudes relacionadas con tus datos personales, contáctanos
   }
 
   document.querySelectorAll('.nav-item').forEach(el => {
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
     el.addEventListener('click', () => navTo(el.dataset.section));
+    el.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        el.click();
+      }
+    });
   });
 
   // ── Helpers ───────────────────────────────────────────────────────────────
